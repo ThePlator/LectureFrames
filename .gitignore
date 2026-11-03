@@ -1,0 +1,23 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Output files & downloads
+output/
+*.mp4
+*.mkv
+*.webm
+*.pdf
+
+# YOLO model cache
+*.pt
+
+# IDEs
+.vscode/
+.idea/

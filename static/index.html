@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LectureFrames — Video to Note-Taking PDF</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-light: #eff6ff;
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --danger: #ef4444;
+      --danger-hover: #dc2626;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --radius: 12px;
+      --shadow: 0 4px 6px -1px rgb(0 0 0 / 0.07), 0 2px 4px -2px rgb(0 0 0 / 0.05);
+      --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.05);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text-main);
+      line-height: 1.5;
+      padding: 2rem 1rem;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: var(--primary-light);
+      color: var(--primary);
+      padding: 0.35rem 0.85rem;
+      border-radius: 9999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      margin-bottom: 0.75rem;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      font-size: 2.25rem;
+      font-weight: 800;
+      color: var(--text-main);
+      letter-spacing: -0.025em;
+      margin-bottom: 0.5rem;
+    }
+
+    .tagline {
+      color: var(--text-muted);
+      font-size: 1.05rem;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    /* Cards */
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.75rem;
+      box-shadow: var(--shadow);
+      margin-bottom: 1.5rem;
+    }
+
+    /* Input Form */
+    .input-group {
+      display: flex;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .url-input {
+      flex: 1;
+      padding: 0.85rem 1.15rem;
+      font-size: 1rem;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .url-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.85rem 1.5rem;
+      font-size: 1rem;
+      font-weight: 600;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.05s;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
+    }
+
+    .btn-primary:disabled {
+      background: #94a3b8;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-secondary {
+      background: #f1f5f9;
+      color: #334155;
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: #e2e8f0;
+    }
+
+    .btn-success {
+      background: var(--success);
+      color: white;
+    }
+
+    .btn-success:hover {
+      background: #059669;
+    }
+
+    .btn-danger {
+      background: #fee2e2;
+      color: var(--danger);
+      padding: 0.45rem 0.85rem;
+      font-size: 0.85rem;
+    }
+
+    .btn-danger:hover {
+      background: #fecaca;
+    }
+
+    /* Advanced Options Accordion */
+    .details-toggle {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      user-select: none;
+    }
+
+    .details-toggle:hover {
+      color: var(--primary);
+    }
+
+    .advanced-panel {
+      margin-top: 1rem;
+      padding-top: 1rem;
+      border-top: 1px dashed var(--border);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 0.825rem;
+      font-weight: 600;
+      color: #475569;
+      margin-bottom: 0.35rem;
+    }
+
+    .field-input, .field-select {
+      width: 100%;
+      padding: 0.55rem 0.75rem;
+      font-size: 0.9rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      outline: none;
+      background: #ffffff;
+    }
+
+    .field-input:focus, .field-select:focus {
+      border-color: var(--primary);
+    }
+
+    /* Progress Card */
+    .progress-box {
+      display: none;
+    }
+
+    .progress-bar-container {
+      width: 100%;
+      height: 10px;
+      background: #e2e8f0;
+      border-radius: 9999px;
+      overflow: hidden;
+      margin: 1rem 0;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #3b82f6, #2563eb);
+      width: 0%;
+      transition: width 0.3s ease;
+      border-radius: 9999px;
+    }
+
+    .stage-indicator {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 1rem;
+      height: 1rem;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-radius: 50%;
+      border-top-color: white;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Results View */
+    .results-box {
+      display: none;
+    }
+
+    .results-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .results-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .action-buttons {
+      display: flex;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    /* Slide Grid */
+    .slides-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .slide-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+      transition: transform 0.15s, box-shadow 0.15s;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .slide-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow);
+    }
+
+    .slide-img-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #0f172a;
+    }
+
+    .slide-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .badge-status {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      padding: 0.25rem 0.55rem;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+
+    .badge-clean {
+      background: rgba(16, 185, 129, 0.9);
+      color: white;
+    }
+
+    .badge-partial {
+      background: rgba(245, 158, 11, 0.95);
+      color: white;
+    }
+
+    .slide-body {
+      padding: 0.9rem;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    .slide-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .slide-time-link {
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.9rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+    }
+
+    .slide-time-link:hover {
+      text-decoration: underline;
+    }
+
+    .slide-details-text {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .slide-actions {
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    /* Error Alert */
+    .alert-error {
+      display: none;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      padding: 1rem 1.25rem;
+      border-radius: 8px;
+      margin-bottom: 1.5rem;
+      font-size: 0.925rem;
+    }
+
+    /* Modal for Image Preview */
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.85);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+
+    .modal.active {
+      display: flex;
+    }
+
+    .modal-content {
+      max-width: 90vw;
+      max-height: 85vh;
+      border-radius: 8px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    }
+
+    @media (max-width: 640px) {
+      .input-group {
+        flex-direction: column;
+      }
+      .results-header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .action-buttons {
+        width: 100%;
+        flex-direction: column;
+      }
+      .action-buttons .btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <!-- Header -->
+    <header>
+      <div class="brand-badge">⚡ 100% Local & Free • No Transcripts • No LLM</div>
+      <h1>LectureFrames</h1>
+      <p class="tagline">Extract clean lecture slides and whiteboard notes from YouTube into high-resolution screenshots and printable note-ready PDFs.</p>
+    </header>
+
+    <!-- Error Banner -->
+    <div id="errorAlert" class="alert-error"></div>
+
+    <!-- Main Input Card -->
+    <div class="card">
+      <form id="generateForm">
+        <div class="input-group">
+          <input
+            type="url"
+            id="videoUrl"
+            class="url-input"
+            placeholder="Paste YouTube link here (e.g. https://www.youtube.com/watch?v=...)"
+            required
+          />
+          <button type="submit" id="submitBtn" class="btn btn-primary">
+            <span>Generate Notes</span>
+          </button>
+        </div>
+
+        <!-- Advanced Options Toggle -->
+        <div>
+          <span class="details-toggle" id="toggleAdvanced">⚙️ Advanced Options <span id="toggleIcon">▼</span></span>
+          <div id="advancedPanel" class="advanced-panel" style="display: none;">
+            <div>
+              <label class="field-label" for="frameInterval">Frame Interval (seconds)</label>
+              <input type="number" step="0.5" min="1" max="60" id="frameInterval" class="field-input" value="3.0">
+            </div>
+            <div>
+              <label class="field-label" for="personThreshold">Max Person Occlusion (%)</label>
+              <input type="number" step="0.5" min="1" max="100" id="personThreshold" class="field-input" value="8.0">
+            </div>
+            <div>
+              <label class="field-label" for="layoutSelect">Notebook PDF Layout</label>
+              <select id="layoutSelect" class="field-select">
+                <option value="notes-right" selected>Notes on Right (Side-by-side)</option>
+                <option value="notes-below">Notes Below (Stacked)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <!-- Live Progress Card -->
+    <div id="progressCard" class="card progress-box">
+      <div class="stage-indicator">
+        <span id="progressStage">Initializing processing...</span>
+        <span id="progressPercent">0%</span>
+      </div>
+      <div class="progress-bar-container">
+        <div id="progressBar" class="progress-bar-fill"></div>
+      </div>
+      <p id="progressDetail" style="font-size: 0.85rem; color: var(--text-muted);">Preparing local worker pipeline...</p>
+    </div>
+
+    <!-- Results Section -->
+    <div id="resultsCard" class="card results-box">
+      <div class="results-header">
+        <div>
+          <h2 id="videoTitleDisplay" class="results-title">Lecture Slides</h2>
+          <p id="summaryStats" style="font-size: 0.875rem; color: var(--text-muted); margin-top: 0.2rem;">
+            7 slides selected
+          </p>
+        </div>
+        <div class="action-buttons">
+          <button id="rebuildBtn" class="btn btn-secondary" style="display: none;">
+            🔄 Update PDF & ZIP
+          </button>
+          <a id="downloadPdfBtn" class="btn btn-primary" href="#" target="_blank" download>
+            📄 Download PDF
+          </a>
+          <a id="downloadZipBtn" class="btn btn-secondary" href="#" target="_blank" download>
+            📦 Download ZIP
+          </a>
+        </div>
+      </div>
+
+      <!-- Slide Preview Grid -->
+      <div id="slidesGrid" class="slides-grid"></div>
+    </div>
+  </div>
+
+  <!-- Fullscreen Modal Preview -->
+  <div id="imageModal" class="modal" onclick="closeModal()">
+    <img id="modalImg" class="modal-content" src="" alt="Slide Preview">
+  </div>
+
+  <script>
+    // State management
+    let currentJobId = null;
+    let pollInterval = null;
+    let selectedFrames = [];
+
+    // DOM Elements
+    const form = document.getElementById("generateForm");
+    const submitBtn = document.getElementById("submitBtn");
+    const videoUrlInput = document.getElementById("videoUrl");
+    const toggleAdvanced = document.getElementById("toggleAdvanced");
+    const advancedPanel = document.getElementById("advancedPanel");
+    const toggleIcon = document.getElementById("toggleIcon");
+    const errorAlert = document.getElementById("errorAlert");
+    const progressCard = document.getElementById("progressCard");
+    const progressBar = document.getElementById("progressBar");
+    const progressStage = document.getElementById("progressStage");
+    const progressPercent = document.getElementById("progressPercent");
+    const progressDetail = document.getElementById("progressDetail");
+    const resultsCard = document.getElementById("resultsCard");
+    const videoTitleDisplay = document.getElementById("videoTitleDisplay");
+    const summaryStats = document.getElementById("summaryStats");
+    const slidesGrid = document.getElementById("slidesGrid");
+    const downloadPdfBtn = document.getElementById("downloadPdfBtn");
+    const downloadZipBtn = document.getElementById("downloadZipBtn");
+    const rebuildBtn = document.getElementById("rebuildBtn");
+
+    // Toggle advanced options
+    toggleAdvanced.addEventListener("click", () => {
+      const isHidden = advancedPanel.style.display === "none";
+      advancedPanel.style.display = isHidden ? "grid" : "none";
+      toggleIcon.textContent = isHidden ? "▲" : "▼";
+    });
+
+    // Handle form submission
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      hideError();
+      const url = videoUrlInput.value.trim();
+      if (!url) return;
+
+      const payload = {
+        url: url,
+        interval: parseFloat(document.getElementById("frameInterval").value) || 3.0,
+        person_threshold: parseFloat(document.getElementById("personThreshold").value) || 8.0,
+        layout: document.getElementById("layoutSelect").value || "notes-right"
+      };
+
+      setLoading(true);
+      progressCard.style.display = "block";
+      resultsCard.style.display = "none";
+      updateProgress(5, "Connecting to YouTube stream...", "Querying metadata and downloading video");
+
+      try {
+        const res = await fetch("/api/jobs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) {
+          const errData = await res.json();
+          throw new Error(errData.detail || "Failed to start extraction job");
+        }
+
+        const data = await res.json();
+        currentJobId = data.job_id;
+        startPolling(currentJobId);
+      } catch (err) {
+        showError(err.message);
+        setLoading(false);
+        progressCard.style.display = "none";
+      }
+    });
+
+    // Poll job status
+    function startPolling(jobId) {
+      if (pollInterval) clearInterval(pollInterval);
+      pollInterval = setInterval(async () => {
+        try {
+          const res = await fetch(`/api/jobs/${jobId}`);
+          if (!res.ok) throw new Error("Error fetching job status");
+          const job = await res.json();
+
+          updateProgress(job.progress, job.stage_message, job.stage_detail);
+
+          if (job.status === "completed") {
+            clearInterval(pollInterval);
+            renderResults(job);
+            setLoading(false);
+            progressCard.style.display = "none";
+          } else if (job.status === "error") {
+            clearInterval(pollInterval);
+            showError(job.error || "An error occurred during processing");
+            setLoading(false);
+            progressCard.style.display = "none";
+          }
+        } catch (err) {
+          clearInterval(pollInterval);
+          showError(err.message);
+          setLoading(false);
+          progressCard.style.display = "none";
+        }
+      }, 1000);
+    }
+
+    function updateProgress(pct, stage, detail) {
+      progressBar.style.width = `${pct}%`;
+      progressPercent.textContent = `${pct}%`;
+      if (stage) progressStage.textContent = stage;
+      if (detail) progressDetail.textContent = detail;
+    }
+
+    function renderResults(job) {
+      videoTitleDisplay.textContent = job.video_title || "Lecture Slides";
+      selectedFrames = job.frames || [];
+      renderSlideCards();
+      updateDownloadLinks(job.id);
+      resultsCard.style.display = "block";
+    }
+
+    function renderSlideCards() {
+      slidesGrid.innerHTML = "";
+      summaryStats.textContent = `${selectedFrames.length} slide${selectedFrames.length !== 1 ? 's' : ''} currently selected for export`;
+
+      selectedFrames.forEach((frame, index) => {
+        const card = document.createElement("div");
+        card.className = "slide-card";
+        card.id = `slide-card-${frame.id}`;
+
+        const isClean = frame.status === "clean";
+        const badgeClass = isClean ? "badge-clean" : "badge-partial";
+        const badgeText = isClean ? "Clean" : `Partial (${frame.person_area.toFixed(0)}%)`;
+
+        card.innerHTML = `
+          <div class="slide-img-wrapper" onclick="openModal('${frame.image_url}')" style="cursor: pointer;" title="Click to enlarge">
+            <img class="slide-img" src="${frame.image_url}" alt="Slide at ${frame.timestamp_str}">
+            <span class="badge-status ${badgeClass}">${badgeText}</span>
+          </div>
+          <div class="slide-body">
+            <div class="slide-meta">
+              <a href="${frame.youtube_url}" target="_blank" class="slide-time-link" title="Open video at this timestamp">
+                ▶ ${frame.timestamp_str}
+              </a>
+              <span class="slide-details-text">Sharpness: ${frame.blur_score.toFixed(0)}</span>
+            </div>
+            <div class="slide-actions">
+              <button class="btn btn-danger" onclick="removeFrame(${frame.id})">
+                🗑️ Remove
+              </button>
+            </div>
+          </div>
+        `;
+        slidesGrid.appendChild(card);
+      });
+    }
+
+    async function removeFrame(frameId) {
+      selectedFrames = selectedFrames.filter(f => f.id !== frameId);
+      renderSlideCards();
+
+      // Show the rebuild button or trigger an automatic re-export
+      rebuildBtn.style.display = "inline-flex";
+      rebuildBtn.innerHTML = `<span>🔄 Update PDF (${selectedFrames.length} slides)</span>`;
+      await triggerRebuild();
+    }
+
+    rebuildBtn.addEventListener("click", triggerRebuild);
+
+    async function triggerRebuild() {
+      if (!currentJobId) return;
+      rebuildBtn.disabled = true;
+      rebuildBtn.innerHTML = `<span class="spinner"></span> <span>Updating...</span>`;
+
+      try {
+        const keepIds = selectedFrames.map(f => f.id);
+        const res = await fetch(`/api/jobs/${currentJobId}/rebuild`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ keep_frame_ids: keepIds })
+        });
+        if (!res.ok) throw new Error("Failed to rebuild PDF");
+        updateDownloadLinks(currentJobId);
+        rebuildBtn.style.display = "none";
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        rebuildBtn.disabled = false;
+      }
+    }
+
+    function updateDownloadLinks(jobId) {
+      downloadPdfBtn.href = `/api/jobs/${jobId}/download/pdf?t=${Date.now()}`;
+      downloadZipBtn.href = `/api/jobs/${jobId}/download/zip?t=${Date.now()}`;
+    }
+
+    function setLoading(isLoading) {
+      submitBtn.disabled = isLoading;
+      submitBtn.innerHTML = isLoading
+        ? `<span class="spinner"></span> <span>Processing...</span>`
+        : `<span>Generate Notes</span>`;
+    }
+
+    function showError(msg) {
+      errorAlert.textContent = `❌ ${msg}`;
+      errorAlert.style.display = "block";
+    }
+
+    function hideError() {
+      errorAlert.style.display = "none";
+      errorAlert.textContent = "";
+    }
+
+    function openModal(imgSrc) {
+      document.getElementById("modalImg").src = imgSrc;
+      document.getElementById("imageModal").classList.add("active");
+    }
+
+    function closeModal() {
+      document.getElementById("imageModal").classList.remove("active");
+    }
+  </script>
+</body>
+</html>
