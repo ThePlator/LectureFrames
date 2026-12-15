@@ -37,8 +37,7 @@ from lectureframes.exporter import (
 )
 from lectureframes.extractor import extract_frames
 from lectureframes.person_filter import PersonFilter
-from lectureframes.quality import compute_blur_score
-from lectureframes.selector import FrameMetadata, SelectedFrame, select_lecture_frames
+from lectureframes.selector import FrameMetadata, SelectedFrame, build_frame_metadata, select_lecture_frames
 
 app = FastAPI(
     title="LectureFrames Web App",
@@ -160,22 +159,12 @@ def process_lecture_job(job_id: str, req: GenerateRequest) -> None:
         )
         filter_res = pf.filter(extracted, show_progress=False)
 
-        person_areas = {r.file_path: r.person_area_percent for r in filter_res.rejected}
-        clean_person_paths = {p for _, p in filter_res.passed}
-
-        frame_metas: List[FrameMetadata] = []
-        for ts, path in extracted:
-            area_pct = person_areas.get(path, 0.0)
-            blur_score = compute_blur_score(path)
-            meta = FrameMetadata(
-                timestamp=ts,
-                file_path=path,
-                person_area_percent=area_pct,
-                blur_score=blur_score,
-                is_person_clean=path in clean_person_paths,
-                is_sharp=blur_score >= req.blur_threshold,
-            )
-            frame_metas.append(meta)
+        frame_metas: List[FrameMetadata] = build_frame_metadata(
+            frames=extracted,
+            person_coverage=filter_res.coverage,
+            person_threshold=req.person_threshold,
+            blur_threshold=req.blur_threshold,
+        )
 
         # ---------------------------------------------------------
         # Step 4: Content Change Detection & Slide Selection

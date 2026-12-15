@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, List, NamedTuple, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 from tqdm import tqdm
@@ -45,10 +45,12 @@ class PersonFilterResult(NamedTuple):
     Attributes:
         passed: Sequence of (timestamp, file_path) for frames that passed the filter.
         rejected: Sequence of RejectedFrameInfo for frames that were rejected.
+        coverage: Person area percentage for every evaluated frame, passed or rejected.
     """
 
     passed: List[Tuple[float, Path]]
     rejected: List[RejectedFrameInfo]
+    coverage: Dict[Path, float]
 
 
 def compute_boxes_coverage_percent(
@@ -183,10 +185,10 @@ class PersonFilter:
             show_progress: Whether to display a progress bar.
 
         Returns:
-            PersonFilterResult containing (passed, rejected) sequences.
+            PersonFilterResult containing (passed, rejected) sequences and per-frame coverage.
         """
         if not frames:
-            return PersonFilterResult(passed=[], rejected=[])
+            return PersonFilterResult(passed=[], rejected=[], coverage={})
 
         model = self._get_model()
 
@@ -200,6 +202,7 @@ class PersonFilter:
 
         passed: List[Tuple[float, Path]] = []
         rejected: List[RejectedFrameInfo] = []
+        coverage: Dict[Path, float] = {}
 
         pbar = tqdm(
             total=len(frames),
@@ -226,6 +229,7 @@ class PersonFilter:
                 orig_h, orig_w = result.orig_shape
 
                 coverage_pct = compute_boxes_coverage_percent(boxes, orig_h, orig_w)
+                coverage[path] = coverage_pct
 
                 if coverage_pct > self.area_threshold:
                     debug_path = None
@@ -254,4 +258,4 @@ class PersonFilter:
                 pbar.update(1)
 
         pbar.close()
-        return PersonFilterResult(passed=passed, rejected=rejected)
+        return PersonFilterResult(passed=passed, rejected=rejected, coverage=coverage)
