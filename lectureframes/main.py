@@ -26,8 +26,7 @@ from lectureframes.downloader import VideoDownloadError, download_video
 from lectureframes.exporter import ExporterOptions, PDFExporter, create_frames_zip
 from lectureframes.extractor import extract_frames
 from lectureframes.person_filter import PersonFilter
-from lectureframes.quality import compute_blur_score
-from lectureframes.selector import FrameMetadata, SelectedFrame, select_lecture_frames
+from lectureframes.selector import FrameMetadata, SelectedFrame, build_frame_metadata, select_lecture_frames
 
 
 def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
@@ -235,32 +234,14 @@ def run_pipeline(
         show_progress=True,
     )
 
-    person_areas: dict[Path, float] = {r.file_path: r.person_area_percent for r in filter_result.rejected}
-    clean_person_paths: set[Path] = {p for _, p in filter_result.passed}
-
     # Build FrameMetadata for all candidate frames
-    frame_metas: List[FrameMetadata] = []
-    clean_frames_count = 0
-
-    for ts, path in extracted:
-        person_area = person_areas.get(path, 0.0)
-        blur_val = compute_blur_score(path)
-
-        is_p_clean = path in clean_person_paths
-        is_sharp = blur_val >= blur_threshold
-
-        meta = FrameMetadata(
-            timestamp=ts,
-            file_path=path,
-            person_area_percent=person_area,
-            blur_score=blur_val,
-            is_person_clean=is_p_clean,
-            is_sharp=is_sharp,
-        )
-        frame_metas.append(meta)
-
-        if meta.is_clean:
-            clean_frames_count += 1
+    frame_metas: List[FrameMetadata] = build_frame_metadata(
+        frames=extracted,
+        person_coverage=filter_result.coverage,
+        person_threshold=person_threshold,
+        blur_threshold=blur_threshold,
+    )
+    clean_frames_count = sum(1 for meta in frame_metas if meta.is_clean)
 
     print(f"✅ Evaluated {len(frame_metas)} frames: {clean_frames_count} clean, {len(frame_metas) - clean_frames_count} occluded or blurry")
 
