@@ -252,6 +252,19 @@ Based on the empirical test results across slide, whiteboard, and screen capture
 
 ---
 
+## 🧪 Running the Tests
+
+The unit tests use synthetic slides drawn with OpenCV, so they need no video download and no YOLO weights:
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+They cover person coverage, sharpness, change detection, segmentation, frame selection, duplicate merging, frame sampling and the timestamp helpers. GitHub Actions runs them on every pull request.
+
+---
+
 ## 🛡️ Robust Error Handling
 
 LectureFrames includes built-in safeguards for common edge cases:
