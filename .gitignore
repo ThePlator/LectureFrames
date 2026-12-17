@@ -10,6 +10,8 @@ ENV/
 
 # Output files & downloads
 output/
+eval/review/
+eval/cache/
 *.mp4
 *.mkv
 *.webm
@@ -21,7 +23,3 @@ output/
 # IDEs
 .vscode/
 .idea/
-
-# Evaluation outputs (contact sheets, caches)
-eval/review/
-eval/cache/
