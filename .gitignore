@@ -10,6 +10,8 @@ ENV/
 
 # Output files & downloads
 output/
+eval/review/
+eval/cache/
 *.mp4
 *.mkv
 *.webm

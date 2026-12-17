@@ -1,0 +1,23 @@
+{
+  "_help": "Copy this file to <video_id>.json, or generate a draft with: python -m eval.suggest_labels <youtube-url>. Times are seconds (75.5) or \"MM:SS\" / \"HH:MM:SS\". Fields starting with _ are ignored.",
+
+  "video_id": "AAAAAAAAAAA",
+  "url": "https://www.youtube.com/watch?v=AAAAAAAAAAA",
+  "title": "Example lecture title",
+  "duration": "12:30",
+  "lecture_type": "slides",
+  "status": "draft",
+  "labeller": "your-github-username",
+  "notes": "Anything unusual: camera cuts, slow fades, picture-in-picture webcam, etc.",
+
+  "_slides_help": "One entry per distinct slide or whiteboard state, in time order, non-overlapping. start = first moment it is fully on screen; end = moment it starts to change. A slide that comes back later gets a second entry.",
+  "slides": [
+    { "start": "00:00", "end": "00:41.5", "note": "Title slide" },
+    { "start": "00:41.5", "end": "02:10" },
+    { "start": "02:10", "end": "05:03", "note": "Bullets appear one by one; label the whole span" },
+    { "start": "05:03", "end": "12:30" }
+  ],
+
+  "_ignore_help": "Optional. Spans with no slide content (speaker-only camera, intro animation). Picks inside these count as neither right nor wrong. Must not overlap slides.",
+  "ignore": []
+}
