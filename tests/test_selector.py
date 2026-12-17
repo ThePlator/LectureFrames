@@ -211,3 +211,19 @@ def test_select_lecture_frames_merges_one_slide_split_into_two_segments(tmp_path
     out = select_lecture_frames(frames, change_threshold=0.15, show_progress=False)
     assert len(out) == 1
     assert (out[0].segment_start_ts, out[0].segment_end_ts) == (0.0, 6.0)
+
+
+# Adapted from PR #18 by @MeetSahu11
+
+
+def test_ssim_unreadable_counts_as_full_change(tmp_path):
+    missing = tmp_path / "missing.png"
+    assert compute_ssim_difference(missing, missing) == 1.0
+
+
+def test_segmentation_logic_with_mocked_change_scores(tmp_path, monkeypatch):
+    frames = [FrameMetadata(t, tmp_path / f"f{t}.png") for t in (1.0, 2.0, 3.0)]
+    scores = iter([0.05, 0.50])
+    monkeypatch.setattr("lectureframes.selector.compute_pixel_difference", lambda a, b: next(scores))
+    segments = detect_content_segments(frames, change_threshold=0.15, method="pixel", show_progress=False)
+    assert [[f.timestamp for f in s] for s in segments] == [[1.0, 2.0], [3.0]]

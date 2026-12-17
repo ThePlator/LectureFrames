@@ -53,3 +53,14 @@ def test_filter_blurry_frames_splits_on_threshold(make_slide):
     assert result.passed == [(0.0, sharp)]
     assert [r[1] for r in result.rejected] == [blurry]
     assert set(result.scores) == {sharp, blurry}
+
+
+# Adapted from PR #18 by @MeetSahu11
+
+
+def test_score_equal_to_threshold_passes(tmp_path, monkeypatch):
+    frame = tmp_path / "frame.png"
+    monkeypatch.setattr("lectureframes.quality.compute_blur_score", lambda path: 100.0)
+    result = filter_blurry_frames([(1.0, frame)], blur_threshold=100.0, show_progress=False)
+    assert result.passed == [(1.0, frame)]
+    assert result.rejected == []

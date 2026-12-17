@@ -39,3 +39,11 @@ def test_boxes_outside_frame_are_clamped():
 
 def test_degenerate_frame_is_zero():
     assert compute_boxes_coverage_percent(boxes([0, 0, 10, 10]), 0, 0) == 0.0
+
+
+# Adapted from PR #18 by @MeetSahu11
+
+
+def test_small_overlap_counted_once():
+    # 3x3 and 2x2 boxes overlapping in one pixel on a 4x4 frame: 9 + 4 - 1 = 12 of 16 pixels
+    assert compute_boxes_coverage_percent(boxes([0, 0, 3, 3], [2, 2, 4, 4]), 4, 4) == pytest.approx(75.0)
