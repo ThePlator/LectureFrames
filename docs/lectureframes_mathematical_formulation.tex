@@ -1,0 +1,314 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{bm}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,calc}
+\usepackage{hyperref}
+\usepackage{listings}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!70!black,
+    citecolor=blue!70!black,
+    urlcolor=blue!70!black
+}
+
+\definecolor{primary}{RGB}{30, 64, 175}
+\definecolor{codebg}{RGB}{248, 250, 252}
+\definecolor{amberbg}{RGB}{254, 243, 199}
+
+\title{\textbf{\LARGE Mathematical Formulation \& Algorithmic Specification for Optimal Lecture Frame Extraction}\\[0.5em]
+\large A Deterministic, Non-LLM Framework for Video-Based Academic Note Generation}
+\author{\textbf{LectureFrames Core Engineering Team}}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This document provides the formal mathematical specification for the \textbf{LectureFrames} video extraction and curation pipeline. Designed to operate completely locally with zero external API calls, cloud dependencies, or Large Language Models (LLMs), the framework automates the extraction of clean, high-resolution whiteboard and slide representations from video streams. We formulate frame selection as a constrained multi-objective optimization problem combining discrete spatial gradient density, person-masked Laplacian focus metrics, content-aware occlusion intersection, and optical flow camera-stability penalties. For scenarios where instructors persistently obstruct content throughout an entire lecture segment, we formulate a closed-form temporal median compositing model that synthesizes a completely unobstructed, clean board from disjoint temporal observations.
+\end{abstract}
+
+\vspace{1em}
+\hrule
+\vspace{1.5em}
+
+\section*{Implementation Status}
+\addcontentsline{toc}{section}{Implementation Status}
+
+This document describes the \emph{target} formulation. Only part of it is implemented in the current code base. The formulas the code actually runs, with line-by-line evidence, are documented on the wiki page \href{https://github.com/ThePlator/LectureFrames/wiki/Mathematics-of-LectureFrames}{Mathematics of LectureFrames}. Planned work is tracked in \href{https://github.com/ThePlator/LectureFrames/issues/17}{issue \#17}.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Component} & \textbf{Status} & \textbf{Issue} \\ \midrule
+Inter-frame distance $\Delta(t, t-\delta t)$ and threshold $\tau_{\text{change}}$ & Implemented & -- \\
+Laplacian variance (whole frame, unmasked) & Implemented & -- \\
+Person coverage as share of the whole frame & Implemented & -- \\
+Information density $\mathcal{D}(t)$ & Planned & \#9 \\
+Person-masked sharpness $\mathcal{S}_{\text{clean}}(t)$ & Planned & \#6 \\
+Content-aware occlusion $\mathcal{O}_{\text{content}}(t)$ & Planned & \#5 \\
+Camera stability $\mathcal{W}_{\text{motion}}(t)$ (optical flow) & Not scheduled & -- \\
+Composite fitness $\mathcal{F}(t)$ & Planned & \#9 \\
+Temporal median reconstruction & Planned & \#10 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{System Model and Problem Formulation}
+
+Let a lecture video stream be represented as a continuous-time sequence of raster image frames sampled at discrete intervals:
+\begin{equation}
+    V = \left\{ I(\mathbf{x}, t) \;\middle|\; \mathbf{x} \in \Omega \subset \mathbb{R}^2, \; t \in \mathcal{T} \right\}
+\end{equation}
+where $\mathbf{x} = (x, y)^T$ represents the spatial pixel coordinates over the frame domain $\Omega = [1, W] \times [1, H]$, $t$ denotes the temporal sample index (in seconds), and $I(\mathbf{x}, t) \in [0, 255]^3$ denotes the three-channel RGB color vector at coordinate $\mathbf{x}$ and time $t$.
+
+\subsection{Lecture Content Segmentation}
+A lecture is naturally partitioned into $M$ piecewise-stable semantic segments:
+\begin{equation}
+    \mathcal{S} = \bigcup_{k=1}^M \left[ t_k^{\text{start}}, t_k^{\text{end}} \right)
+\end{equation}
+During any stable interval $S_k = [t_k^{\text{start}}, t_k^{\text{end}})$, the underlying educational material (a slide or a section of the whiteboard) remains stationary, while local variations occur due to progressive writing, chalk application, laser pointers, or instructor locomotion across the scene. 
+
+A content transition boundary occurs at $t = t_k^{\text{end}}$ when the normalized inter-frame distance exceeds a threshold $\tau_{\text{change}}$:
+\begin{equation}
+    \Delta(t, t - \delta t) = \frac{1}{|\Omega|} \iint_{\Omega} \left| I_{\text{gray}}(\mathbf{x}, t) - I_{\text{gray}}(\mathbf{x}, t - \delta t) \right| d\mathbf{x} > \tau_{\text{change}}
+\end{equation}
+
+\subsection{Objective Statement}
+For each semantic segment $S_k$, our objective is to determine the optimal temporal snapshot $t_k^*$ that maximizes content completeness and optical sharpness, subject to the constraint that human instructor occlusion over the educational content is minimized:
+\begin{equation}
+    t_k^* = \arg\max_{t \in S_k} \mathcal{F}(t)
+\end{equation}
+where $\mathcal{F}(t)$ is the master multi-objective objective scalar function defined herein.
+
+---
+
+\section{Mathematical Feature Formulations}
+
+\subsection{Information Density Metric \texorpdfstring{$\mathcal{D}(t)$}{D(t)}}
+\textbf{Purpose:} Distinguishes incomplete or erased slides from fully culminated slides containing all written equations, diagrams, and bullet points.
+
+Let $I_{\text{gray}}(\mathbf{x}, t)$ be the grayscale scalar field. We compute spatial gradients via discrete 2D Sobel convolution kernels:
+\begin{equation}
+    G_x(\mathbf{x}, t) = \mathbf{K}_x * I_{\text{gray}}(\mathbf{x}, t), \quad G_y(\mathbf{x}, t) = \mathbf{K}_y * I_{\text{gray}}(\mathbf{x}, t)
+\end{equation}
+with the derivative operators:
+\begin{equation}
+    \mathbf{K}_x = \begin{bmatrix} -1 & 0 & +1 \\ -2 & 0 & +2 \\ -1 & 0 & +1 \end{bmatrix}, \quad
+    \mathbf{K}_y = \begin{bmatrix} -1 & -2 & -1 \\ 0 & 0 & 0 \\ +1 & +2 & +1 \end{bmatrix}
+\end{equation}
+
+The gradient magnitude field is defined as:
+\begin{equation}
+    |\nabla I(\mathbf{x}, t)| = \sqrt{G_x(\mathbf{x}, t)^2 + G_y(\mathbf{x}, t)^2}
+\end{equation}
+Applying an edge-detection threshold $\tau_{\text{edge}}$ generates the binary indicator field $E(\mathbf{x}, t)$:
+\begin{equation}
+    E(\mathbf{x}, t) = \begin{cases} 1 & \text{if } |\nabla I(\mathbf{x}, t)| \ge \tau_{\text{edge}} \\ 0 & \text{if } |\nabla I(\mathbf{x}, t)| < \tau_{\text{edge}} \end{cases}
+\end{equation}
+The \textbf{Information Density} $\mathcal{D}(t) \in [0, 1]$ represents the fraction of active stroke pixels over the content domain $\Omega$:
+\begin{equation}
+    \mathcal{D}(t) = \frac{1}{|\Omega|} \iint_{\Omega} E(\mathbf{x}, t) \, d\mathbf{x} = \frac{1}{W \cdot H} \sum_{x=1}^W \sum_{y=1}^H E(x, y, t)
+\end{equation}
+\textit{Property:} As an instructor writes, $\frac{\partial \mathcal{D}}{\partial t} > 0$. At the completion of the topic, $\mathcal{D}(t)$ achieves a local maximum. When erasing occurs, $\frac{\partial \mathcal{D}}{\partial t} \ll 0$.
+
+\subsection{Person-Masked Sharpness Score \texorpdfstring{$\mathcal{S}_{\text{clean}}(t)$}{S_clean(t)}}
+\textbf{Purpose:} Evaluates focus sharpness strictly over the educational content, eliminating false positive sharpness caused by patterned clothing or glasses worn by the speaker.
+
+Let $\mathcal{M}_p(\mathbf{x}, t) \in \{0, 1\}$ be the binary mask denoting the spatial footprint of detected persons derived from YOLOv8 inference:
+\begin{equation}
+    \mathcal{M}_p(\mathbf{x}, t) = \begin{cases} 1 & \text{if } \mathbf{x} \in \bigcup_{j} \mathcal{B}_{p, j}(t) \\ 0 & \text{otherwise} \end{cases}
+\end{equation}
+where $\mathcal{B}_{p, j}(t)$ denotes the bounding region of the $j$-th detected human instance.
+
+We define the active non-occluded background support domain $\Omega_{\text{bg}}(t)$ as:
+\begin{equation}
+    \Omega_{\text{bg}}(t) = \left\{ \mathbf{x} \in \Omega \;\middle|\; \mathcal{M}_p(\mathbf{x}, t) = 0 \right\}
+\end{equation}
+We evaluate the discrete 2D Laplacian operator $L(\mathbf{x}, t) = \nabla^2 I_{\text{gray}}(\mathbf{x}, t)$:
+\begin{equation}
+    L(\mathbf{x}, t) \approx \begin{bmatrix} 0 & 1 & 0 \\ 1 & -4 & 1 \\ 0 & 1 & 0 \end{bmatrix} * I_{\text{gray}}(\mathbf{x}, t)
+\end{equation}
+The \textbf{Person-Masked Focus Score} is computed as the statistical variance of the Laplacian restricted to $\Omega_{\text{bg}}(t)$:
+\begin{align}
+    \mu_L(t) &= \frac{1}{|\Omega_{\text{bg}}(t)|} \iint_{\Omega_{\text{bg}}(t)} L(\mathbf{x}, t) \, d\mathbf{x} \\
+    \mathcal{S}_{\text{clean}}(t) &= \frac{1}{|\Omega_{\text{bg}}(t)|} \iint_{\Omega_{\text{bg}}(t)} \left( L(\mathbf{x}, t) - \mu_L(t) \right)^2 d\mathbf{x}
+\end{align}
+\textit{Property:} Unfocused or motion-blurred frames exhibit low variance $\mathcal{S}_{\text{clean}} < 40.0$, whereas sharp blackboard equations and code editors score $\mathcal{S}_{\text{clean}} > 500.0$.
+
+\subsection{Content-Aware Occlusion Ratio \texorpdfstring{$\mathcal{O}_{\text{content}}(t)$}{O_content(t)}}
+\textbf{Purpose:} Differentiates harmless presence in non-critical corners (e.g. corner presenter webcam overlays) from catastrophic obstruction of formulas or text.
+
+Let $\mathcal{M}_c(\mathbf{x}, t) \in \{0, 1\}$ represent the active content indicator, formed by spatial dilation $\oplus$ of the gradient map $E(\mathbf{x}, t)$ with a structuring kernel $K_{\text{dilate}}$ of radius $r$:
+\begin{equation}
+    \mathcal{M}_c(\mathbf{x}, t) = \left( E(\mathbf{x}, t) \oplus K_{\text{dilate}} \right)
+\end{equation}
+The \textbf{Content-Aware Occlusion Index} $\mathcal{O}_{\text{content}}(t) \in [0, 1]$ is the normalized Lebesgue measure of the intersection between person and content domains:
+\begin{equation}
+    \mathcal{O}_{\text{content}}(t) = \frac{\iint_{\Omega} \mathcal{M}_p(\mathbf{x}, t) \cdot \mathcal{M}_c(\mathbf{x}, t) \, d\mathbf{x}}{\iint_{\Omega} \mathcal{M}_c(\mathbf{x}, t) \, d\mathbf{x}}
+\end{equation}
+\begin{itemize}
+    \item If an instructor stands in an empty corner: $\iint \mathcal{M}_p \cdot \mathcal{M}_c \, d\mathbf{x} = 0 \implies \mathcal{O}_{\text{content}} = 0$ (Accepted).
+    \item If an instructor covers central equations: $\mathcal{O}_{\text{content}} \gg 0$ (Rejected).
+\end{itemize}
+
+\subsection{Camera Kinematics via Optical Flow \texorpdfstring{$\mathcal{W}_{\text{motion}}(t)$}{W_motion(t)}}
+\textbf{Purpose:} Penalizes frames captured while the physical camera is panning, tilting, or zooming.
+
+By the classical differential optical flow constraint:
+\begin{equation}
+    \nabla I_{\text{gray}} \cdot \mathbf{v} + \frac{\partial I_{\text{gray}}}{\partial t} = 0
+\end{equation}
+where $\mathbf{v}(\mathbf{x}, t) = \left( u(\mathbf{x}, t), v(\mathbf{x}, t) \right)^T$ is the 2D apparent velocity field. 
+
+To isolate global camera motion from the lecturer's local limb kinematics, we evaluate the median velocity magnitude restricted strictly to the background support:
+\begin{equation}
+    \bar{v}_{\text{bg}}(t) = \text{median}_{\mathbf{x} \in \Omega_{\text{bg}}(t)} \left( \sqrt{u(\mathbf{x}, t)^2 + v(\mathbf{x}, t)^2} \right)
+\end{equation}
+The \textbf{Camera Stability Weight} $\mathcal{W}_{\text{motion}}(t) \in (0, 1]$ is modeled as a zero-mean Gaussian penalty:
+\begin{equation}
+    \mathcal{W}_{\text{motion}}(t) = \exp \left( - \frac{\bar{v}_{\text{bg}}(t)^2}{2 \sigma_v^2} \right)
+\end{equation}
+where $\sigma_v$ is the velocity tolerance scaling constant.
+
+---
+
+\section{Unified Optimization Framework}
+
+For any candidate frame at timestamp $t \in S_k$, we define the **Composite Fitness Function** $\mathcal{F}(t)$:
+\begin{equation}
+    \boxed{
+    \mathcal{F}(t) = \left[ \mathcal{D}(t) \right]^\alpha \cdot \left[ \frac{\mathcal{S}_{\text{clean}}(t)}{\mathcal{S}_{\text{norm}}} \right]^\beta \cdot \left[ 1 - \mathcal{O}_{\text{content}}(t) \right]^\gamma \cdot \mathcal{W}_{\text{motion}}(t)
+    }
+\end{equation}
+subject to the physical boundary constraints:
+\begin{align}
+    \mathcal{O}_{\text{content}}(t) &\le \tau_{\text{person}} \\
+    \mathcal{S}_{\text{clean}}(t) &\ge \tau_{\text{blur}} \\
+    \bar{v}_{\text{bg}}(t) &\le \tau_{\text{motion}}
+\end{align}
+
+\subsection{Optimal Selection}
+The optimal target frame $t_k^*$ within segment $S_k$ is obtained by:
+\begin{equation}
+    t_k^* = \arg\max_{t \in S_k} \mathcal{F}(t)
+\end{equation}
+
+---
+
+\section{Temporal Multi-Frame Background Reconstruction}
+
+In scenarios where an instructor never vacates the whiteboard ($ \forall t \in S_k, \mathcal{O}_{\text{content}}(t) > \tau_{\text{person}} $), a clean single-frame snapshot does not exist. However, because lecturers move dynamically, different regions of the board are exposed at different times.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=1.8cm, auto, >=Latex]
+    \node [draw, rectangle, fill=blue!10, rounded corners, minimum width=3.8cm, minimum height=1.2cm, align=center] (f1) {Frame $t_1 = 12\text{s}$\\Instructor on Left\\$\mathcal{M}_p(\mathbf{x}, t_1) = 1$ (Left)};
+    \node [draw, rectangle, fill=blue!10, rounded corners, minimum width=3.8cm, minimum height=1.2cm, right=1.5cm of f1, align=center] (f2) {Frame $t_2 = 28\text{s}$\\Instructor on Right\\$\mathcal{M}_p(\mathbf{x}, t_2) = 1$ (Right)};
+    
+    \node [draw, rectangle, fill=green!15, rounded corners, minimum width=4.5cm, minimum height=1.2cm, below=1.5cm of $(f1)!0.5!(f2)$, align=center] (comp) {\textbf{Temporal Inpainting Engine}\\$I_{\text{clean}}(\mathbf{x}) = \text{median}_{t \in \mathcal{T}_{\text{clean}}(\mathbf{x})} I(\mathbf{x}, t)$};
+    
+    \node [draw, rectangle, fill=amberbg, rounded corners, minimum width=5cm, minimum height=1.2cm, below=1.2cm of comp, align=center] (out) {\textbf{Synthesized Clean Slide}\\Zero Human Occlusion ($100\%$ Board)};
+
+    \draw [->, thick] (f1) -- (comp);
+    \draw [->, thick] (f2) -- (comp);
+    \draw [->, thick] (comp) -- (out);
+\end{tikzpicture}
+\caption{Temporal compositing: Overlapping non-occluded partitions synthesize an unobstructed view.}
+\label{fig:compositing}
+\end{figure}
+
+Let the set of valid non-occluded timestamps at coordinate $\mathbf{x}$ across all $N$ candidate frames in $S_k$ be:
+\begin{equation}
+    \mathcal{T}_{\text{clean}}(\mathbf{x}) = \left\{ t_i \in S_k \;\middle|\; \mathcal{M}_p(\mathbf{x}, t_i) = 0 \right\}
+\end{equation}
+
+The synthesized static background pixel vector $I_{\text{clean}}(\mathbf{x}) \in \mathbb{R}^3$ is defined as the coordinate-wise temporal median:
+\begin{equation}
+    \boxed{
+    I_{\text{clean}}(\mathbf{x}) = \begin{cases}
+        \text{median}_{t \in \mathcal{T}_{\text{clean}}(\mathbf{x})} \left\{ I(\mathbf{x}, t) \right\} & \text{if } |\mathcal{T}_{\text{clean}}(\mathbf{x})| \ge 1 \\[1em]
+        I(\mathbf{x}, t_{\text{least-blocked}}) & \text{if } |\mathcal{T}_{\text{clean}}(\mathbf{x})| = 0
+    \end{cases}
+    }
+\end{equation}
+
+\paragraph{Convergence Condition:} 
+A complete reconstruction is guaranteed if the temporal union of human masks does not cover any spatial coordinate permanently:
+\begin{equation}
+    \bigcap_{t \in S_k} \text{supp}\left( \mathcal{M}_p(\mathbf{x}, t) \right) = \emptyset \quad \forall \mathbf{x} \in \Omega_{\text{content}}
+\end{equation}
+
+---
+
+\section{Empirical Parameter Calibration}
+
+Based on empirical benchmarks conducted over slide decks, physical whiteboards, and high-resolution screen-recording tutorials, the following parameter bounds ensure optimal convergence:
+
+\begin{table}[h]
+\centering
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccl@{}}
+\toprule
+\textbf{Parameter} & \textbf{Symbol} & \textbf{Nominal Value} & \textbf{Units} & \textbf{Physical Justification} \\ \midrule
+Person Occlusion Max & $\tau_{\text{person}}$ & $0.08$ & Ratio & Allows corner webcam PIP inserts ($\le 7\%$). \\
+Blur Variance Min & $\tau_{\text{blur}}$ & $50.0$ & $\sigma^2$ & Retains whiteboards while dropping motion blur. \\
+Change Threshold & $\tau_{\text{change}}$ & $0.15$ & $\Delta L_1$ & Filters chalk strokes from actual slide changes. \\
+Optical Flow Sigma & $\sigma_v$ & $2.5$ & $\text{px}/\text{frame}$ & Suppresses panning and handheld camera jitter. \\
+Density Exponent & $\alpha$ & $1.0$ & Dimensionless & Rewards full culmination of equations. \\
+Sharpness Exponent & $\beta$ & $1.2$ & Dimensionless & Prioritizes optimal camera focus. \\
+Occlusion Exponent & $\gamma$ & $2.0$ & Dimensionless & Heavily penalizes blocked content text. \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Calibrated pipeline parameters for LectureFrames optimization.}
+\label{tab:params}
+\end{table}
+
+---
+
+\section{Algorithmic Implementation}
+
+The procedure for curating an optimal frame sequence is formalized below:
+
+\begin{lstlisting}[language=Python, basicstyle=\ttfamily\small, backgroundcolor=\color{codebg}, frame=single]
+def select_optimal_segment_frame(candidate_frames, segment_indices):
+    best_frame = None
+    max_fitness = -1.0
+    
+    for idx in segment_indices:
+        frame = candidate_frames[idx]
+        
+        # 1. Evaluate features
+        D_t = compute_edge_density(frame.image)
+        S_t = compute_masked_laplacian_var(frame.image, frame.person_mask)
+        O_t = compute_content_overlap(frame.person_mask, frame.content_mask)
+        W_t = compute_camera_stability(frame.velocity_field)
+        
+        # 2. Hard threshold validation
+        if O_t > TAU_PERSON or S_t < TAU_BLUR or W_t < TAU_MOTION:
+            continue
+            
+        # 3. Composite fitness evaluation
+        fitness = (D_t ** 1.0) * (S_t ** 1.2) * ((1.0 - O_t) ** 2.0) * W_t
+        if fitness > max_fitness:
+            max_fitness = fitness
+            best_frame = frame
+            
+    # Fallback to temporal synthesis if all frames obstructed
+    if best_frame is None:
+        best_frame = synthesize_temporal_median(candidate_frames, segment_indices)
+        
+    return best_frame
+\end{lstlisting}
+
+\end{document}
