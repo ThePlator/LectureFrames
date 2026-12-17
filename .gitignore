@@ -21,3 +21,7 @@ output/
 # IDEs
 .vscode/
 .idea/
+
+# Evaluation outputs (contact sheets, caches)
+eval/review/
+eval/cache/
