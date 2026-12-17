@@ -4,6 +4,10 @@
 
 No transcripts, no expensive LLM APIs, and no cloud processing required.
 
+> **Intended use:** a personal study tool for lectures you are allowed to download and keep. Check the video's licence and YouTube's Terms of Service before processing someone else's content.
+
+📐 **How the maths works:** every equation the code runs, with derivations and worked examples, is on the wiki page [Mathematics of LectureFrames](https://github.com/ThePlator/LectureFrames/wiki/Mathematics-of-LectureFrames). Planned improvements are tracked in the [roadmap issue](https://github.com/ThePlator/LectureFrames/issues/17).
+
 ---
 
 ## 💡 How It Works
@@ -15,16 +19,20 @@ YouTube URL ──► Video Downloader (yt-dlp + ffmpeg)
            Frame Extractor (OpenCV)
                      │
                      ▼
-         Person Filter (YOLOv8n) ──► Rejects frames blocked by instructor
+   Person Coverage (YOLOv8n)  ──► % of frame covered by people
+   Sharpness (Laplacian var.) ──► flags motion blur & transitions
                      │
                      ▼
-         Quality & Blur Check   ──► Rejects motion blur & transitions
+   Change Detection           ──► splits the video into one segment per slide
                      │
                      ▼
-         Slide Deduplication    ──► Perceptual hashing (imagehash)
+   Frame Selection            ──► last clean frame per segment,
+                     │              or least-blocked sharp frame (PARTIAL)
+                     ▼
+   Duplicate Merge            ──► perceptual hashing (imagehash)
                      │
                      ▼
-         PDF Exporter           ──► ReportLab note-taking PDF
+   PDF Exporter               ──► ReportLab note-taking PDF
 ```
 
 Each page in the resulting PDF provides a high-resolution slide screenshot with structured, lined note-taking space beside or below it.
@@ -120,18 +128,23 @@ pip install -r requirements.txt
 
 ```text
 .
+├── app.py                    # FastAPI web application (background jobs, preview, rebuild)
+├── main.py                   # Root CLI launcher (also `--serve` for the web app)
 ├── config.py                 # Convenience import for configuration settings
 ├── requirements.txt          # Python library dependencies
 ├── README.md                 # Setup and usage guide
+├── static/
+│   └── index.html            # Web app frontend
+├── docs/                     # LaTeX technical specification and maths write-up (.tex sources)
 └── lectureframes/
     ├── __init__.py           # Package exports and version metadata
     ├── config.py             # Default adjustable configuration parameters
     ├── downloader.py         # YouTube video acquisition via yt-dlp
     ├── extractor.py          # Frame sampling via OpenCV
-    ├── person_filter.py      # Instructor occlusion filtering via YOLOv8n
-    ├── quality.py            # Sharpness and blur detection (Laplacian variance)
-    ├── selector.py           # Slide deduplication using perceptual image hashing
-    ├── exporter.py           # Note-taking PDF generation using ReportLab
+    ├── person_filter.py      # Person coverage via YOLOv8n
+    ├── quality.py            # Sharpness (variance of the Laplacian)
+    ├── selector.py           # Change detection, segment frame selection, duplicate merging
+    ├── exporter.py           # Note-taking PDF and ZIP generation using ReportLab
     └── main.py               # CLI interface and orchestration pipeline
 ```
 
@@ -202,6 +215,8 @@ python main.py "https://www.youtube.com/watch?v=EXAMPLE_ID" --debug
 
 LectureFrames was evaluated against three distinct lecture formats: a live stage presentation slide lecture, a physical whiteboard lecture with an instructor occluding the board, and a technical code/screen-recording tutorial.
 
+> **Early results.** These are three hand-checked videos, run before the selection fixes in [#16](https://github.com/ThePlator/LectureFrames/pull/16). A labelled evaluation with precision, recall and F1 across more lectures is planned in [#3](https://github.com/ThePlator/LectureFrames/issues/3) and will replace this table.
+
 ### Benchmark Comparison
 
 | Metric / Stage | 📽️ 1. Slide Lecture | 📐 2. Whiteboard Lecture | 💻 3. Screen Tutorial |
@@ -220,17 +235,15 @@ LectureFrames was evaluated against three distinct lecture formats: a live stage
 
 ---
 
-### 🔍 Preserved Evidence & Accuracy Inspection
+### 🔍 Reproducing These Runs
 
-All processed frames and rejected occluded samples have been preserved on disk for manual inspection:
+The frames from these runs were inspected locally. `output/` is git-ignored, so the files are not part of the repository. To reproduce them, run any of the URLs above with `--debug`:
 
-- **Central Demonstration Samples**:
-  - `output/frames/`: Contains 41 curated frame samples ready for PDF compilation.
-  - `output/rejected/`: Contains 48 debug-annotated frames where instructor occlusion exceeded the configured threshold, with bounding boxes and occlusion percentage burned onto each frame.
-- **Full Test Run Archives**:
-  - `output/test_runs/slide_lecture/`: Extracted frames, rejected frames with bounding boxes, `slides.zip`, and `lecture_notes.pdf`.
-  - `output/test_runs/whiteboard_lecture/`: Extracted frames, rejected frames showing speaker tracking across the whiteboard, `slides.zip`, and `lecture_notes.pdf`.
-  - `output/test_runs/screen_tutorial/`: Clean code screenshots, rejected corner-facecam transitions, `slides.zip`, and `lecture_notes.pdf`.
+```bash
+python main.py "https://www.youtube.com/watch?v=KyGMB6jsNng" --interval 3 --debug
+```
+
+Sampled frames are written to `output/frames/`. Debug mode also saves every frame rejected by the person filter to `output/rejected/`, with its bounding boxes and coverage percentage drawn on, and prints the change score and selection reason for every segment.
 
 #### Key Algorithmic Behaviors Verified:
 1. **Accurate Person Filtering (YOLOv8n)**: In the slide lecture, the presenter repeatedly moved across the projection screen. The YOLO person detector accurately flagged 49 out of 52 frames as occluded (person area > 8%), ensuring the notes are not covered by the speaker's body.
