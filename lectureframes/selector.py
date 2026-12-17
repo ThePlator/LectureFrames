@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Literal, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Literal, Mapping, Optional, Sequence, Tuple
 import cv2
 import imagehash
 import numpy as np
@@ -80,6 +80,7 @@ def build_frame_metadata(
     person_coverage: Dict[Path, float],
     person_threshold: float,
     blur_threshold: float,
+    blur_fn: Optional[Callable[[Path], float]] = None,
 ) -> List[FrameMetadata]:
     """Combine person coverage and sharpness into metadata for every extracted frame.
 
@@ -88,14 +89,18 @@ def build_frame_metadata(
         person_coverage: Person area percentage per frame, from PersonFilterResult.coverage.
         person_threshold: Maximum allowable person area percentage.
         blur_threshold: Minimum Laplacian variance for a frame to count as sharp.
+        blur_fn: Sharpness function. Defaults to compute_blur_score; pass a lookup of
+            precomputed scores to avoid re-reading images.
 
     Returns:
         List of FrameMetadata in the same order as frames.
     """
+    if blur_fn is None:
+        blur_fn = compute_blur_score
     metas: List[FrameMetadata] = []
     for ts, path in frames:
         area_pct = person_coverage.get(path, 0.0)
-        blur_score = compute_blur_score(path)
+        blur_score = blur_fn(path)
         metas.append(
             FrameMetadata(
                 timestamp=ts,
@@ -202,6 +207,7 @@ def detect_content_segments(
     method: Literal["pixel", "ssim"] = "pixel",
     debug: bool = False,
     show_progress: bool = True,
+    diffs: Optional[Sequence[float]] = None,
 ) -> List[List[FrameMetadata]]:
     """Partition extracted frames into stable segments based on content change points.
 
@@ -215,6 +221,8 @@ def detect_content_segments(
         method: Comparison metric ('pixel' for Mean Absolute Diff or 'ssim' for structural).
         debug: If True, prints difference metrics and segment boundaries.
         show_progress: Whether to display a progress bar.
+        diffs: Optional precomputed change scores, diffs[i - 1] being the change between
+            frames[i - 1] and frames[i]. When given, no images are read.
 
     Returns:
         A list of stable segments, where each segment is a sequence of FrameMetadata.
@@ -244,7 +252,7 @@ def detect_content_segments(
         prev_frame = frames[i - 1]
         curr_frame = frames[i]
 
-        diff = diff_fn(prev_frame.file_path, curr_frame.file_path)
+        diff = diffs[i - 1] if diffs is not None else diff_fn(prev_frame.file_path, curr_frame.file_path)
 
         # Trigger a new segment when difference exceeds threshold
         if diff > change_threshold:
@@ -337,6 +345,9 @@ def select_lecture_frames(
     method: Literal["pixel", "ssim"] = "pixel",
     debug: bool = False,
     show_progress: bool = True,
+    diffs: Optional[Sequence[float]] = None,
+    hash_lookup: Optional[Mapping[Path, imagehash.ImageHash]] = None,
+    max_hash_distance: Optional[int] = None,
 ) -> List[SelectedFrame]:
     """Execute change-point segmentation and select optimal lecture frames.
 
@@ -346,6 +357,9 @@ def select_lecture_frames(
         method: 'pixel' (MAD) or 'ssim'.
         debug: If True, prints verbose step-by-step diagnostic information.
         show_progress: Whether to display a progress bar.
+        diffs: Optional precomputed change scores (see detect_content_segments).
+        hash_lookup: Optional precomputed pHash per frame path (see merge_duplicate_selections).
+        max_hash_distance: Hamming distance for duplicate merging (default from config).
 
     Returns:
         List of SelectedFrame objects with timestamps, paths, and status.
@@ -360,6 +374,7 @@ def select_lecture_frames(
         method=method,
         debug=debug,
         show_progress=show_progress,
+        diffs=diffs,
     )
 
     if debug:
@@ -372,13 +387,14 @@ def select_lecture_frames(
         results.append(picked)
 
     # 3. Merge consecutive picks that show the same slide
-    return merge_duplicate_selections(results, debug=debug)
+    return merge_duplicate_selections(results, max_hash_distance=max_hash_distance, debug=debug, hash_lookup=hash_lookup)
 
 
 def merge_duplicate_selections(
     selected: Sequence[SelectedFrame],
     max_hash_distance: Optional[int] = None,
     debug: bool = False,
+    hash_lookup: Optional[Mapping[Path, imagehash.ImageHash]] = None,
 ) -> List[SelectedFrame]:
     """Merge consecutive selected frames that show the same slide.
 
@@ -392,6 +408,8 @@ def merge_duplicate_selections(
         max_hash_distance: Max Hamming distance to treat two picks as the same slide.
             Defaults to DEFAULT_CONFIG.duplicate_hash_distance (5).
         debug: If True, prints each merge.
+        hash_lookup: Optional precomputed pHash per frame path. Frames found in it are
+            not re-read from disk.
 
     Returns:
         Selected frames with duplicates merged and segment ids renumbered from 1.
@@ -404,6 +422,9 @@ def merge_duplicate_selections(
 
     hashes = []
     for sf in selected:
+        if hash_lookup is not None and sf.file_path in hash_lookup:
+            hashes.append(hash_lookup[sf.file_path])
+            continue
         with Image.open(sf.file_path) as img:
             hashes.append(imagehash.phash(img))
 
